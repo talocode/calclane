@@ -1,0 +1,28 @@
+{
+  "name": "@talocode/calclane",
+  "version": "0.1.0",
+  "description": "Open-source Standard and Scientific calculator by Talocode. Self-hostable, local-first history.",
+  "type": "module",
+  "license": "MIT",
+  "private": false,
+  "scripts": {
+    "dev": "npx --yes serve . -l 4173",
+    "start": "npx --yes serve . -l 4173",
+    "test": "node --test src/engine/engine.test.js"
+  },
+  "keywords": [
+    "talocode",
+    "calculator",
+    "calclane",
+    "open-source",
+    "self-hostable"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/talocode/calclane"
+  },
+  "bugs": {
+    "url": "https://github.com/talocode/calclane/issues"
+  },
+  "homepage": "https://github.com/talocode/calclane#readme"
+}
