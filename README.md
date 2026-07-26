@@ -1,115 +1,232 @@
 # CalcLane
 
-**Open-source Standard and Scientific calculator.**
+**Open-source Standard and Scientific calculator** — browser app, engine SDK, CLI, MCP, and hosted API for agents.
 
-CalcLane is a [Talocode](https://github.com/talocode) product: self-hostable, local-first, and built for real use — not a locked-in demo.
+CalcLane is a [Talocode](https://github.com/talocode) product: self-hostable, local-first, and built for real use.
 
-Pure browser app: engine separate from UI, zero runtime dependencies, history stays on your machine.
+| Surface | Install / URL |
+|---------|----------------|
+| **Browser** | Open `index.html` or `npm start` |
+| **npm** | `npm i @talocode/calclane` |
+| **CLI** | `npx @talocode/calclane eval "2+3*4"` |
+| **MCP** | `npx @talocode/calclane mcp` |
+| **PyPI** | `pip install talocode-calclane` |
+| **Hosted API** | `https://api.talocode.site/v1/calclane/*` |
+| **Auth** | `Authorization: Bearer $TALOCODE_API_KEY` |
 
-> **v0.2** — Standard + Scientific modes, 2nd/inverse functions, history, memory, keyboard. No native installers yet.
+> **v0.3** — Engine SDK + CLI + MCP + Python client + hosted evaluate/dispatch (1 credit each).
 
 ---
 
 ## Principles (Talocode)
 
 - **Open-source first** — MIT, run it yourself
-- **Simple before complex** — no build step required
-- **Useful before impressive** — keyboard, memory, history that stick
-- **Local-first** — history stays in your browser (`localStorage`)
+- **Local free, cloud metered** — offline eval costs nothing; hosted API uses wallet credits
+- **Agents first** — JSON in/out, MCP tools, same contract on npm and PyPI
 
 ---
 
 ## Quick start
 
+### Browser UI
+
 ```bash
 cd calclane
-npm test          # engine tests (Node only, no install)
-npm start         # static server on http://localhost:4173
+npm start          # http://localhost:4173
+npm run test:engine
 ```
 
-Or open with any static file server that serves ES modules:
+### Node SDK (local, free)
 
 ```bash
-npx serve .
-# or: python -m http.server 4173
+npm i @talocode/calclane
 ```
 
-Then open the printed URL and use **Standard** or **Scientific**.
+```js
+import { evaluateExpression, createCalcLaneClient } from '@talocode/calclane'
+
+console.log(evaluateExpression('2 + 3 * 4'))
+// { ok: true, result: 14, display: '14', mode: 'scientific', ... }
+
+const client = createCalcLaneClient()
+console.log(client.evaluateLocal('sin(90)', { angle: 'deg' }))
+```
+
+### CLI
+
+```bash
+npx @talocode/calclane eval "2^10"
+npx @talocode/calclane eval "sin(90)" --angle deg
+npx @talocode/calclane pricing
+npx @talocode/calclane mcp          # stdio MCP server
+```
+
+### Hosted API (credits)
+
+```bash
+export TALOCODE_API_KEY=your_key
+export TALOCODE_BASE_URL=https://api.talocode.site   # default
+
+# 1 credit
+curl -sS -X POST "$TALOCODE_BASE_URL/v1/calclane/evaluate" \
+  -H "Authorization: Bearer $TALOCODE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"expression":"2+3*4","mode":"scientific"}'
+```
+
+```js
+import { createCalcLaneClient } from '@talocode/calclane'
+
+const cloud = createCalcLaneClient({ preferLocal: false })
+const r = await cloud.evaluate('sqrt(144)')  // uses API when key set + preferLocal false
+// or always:
+await cloud.evaluateRemote('2^10')
+```
+
+### Python
+
+```bash
+pip install talocode-calclane
+```
+
+```python
+from calclane import CalcLaneClient
+
+client = CalcLaneClient()  # local free by default
+print(client.evaluate("2 + 3 * 4"))
+
+# Hosted (1 credit)
+client = CalcLaneClient(prefer_local=False)  # needs TALOCODE_API_KEY
+print(client.evaluate("sin(90)", angle="deg", remote=True))
+```
+
+```bash
+calclane eval "5!"
+calclane eval "2+3*4" --remote
+```
 
 ---
 
-## Features
+## Hosted API
 
-| Area | Support |
-|------|---------|
-| **Standard** | Immediate evaluation (`2 + 3 × 4` → `20`) |
-| **Scientific** | Operator precedence, parentheses, trig, log, powers, roots |
-| **2nd layer** | Inverse trig, cube/cbrt, y-root |
-| **Memory** | MC, MR, M+, M−, MS |
-| **History** | Last 50 results, click to reuse, persisted locally |
-| **Keyboard** | Digits, `+ − * / ^`, Enter, Esc, Backspace, `()` |
+Base: `https://api.talocode.site`
+
+Auth (required for all `/v1/calclane/*` routes):
+
+- `Authorization: Bearer $TALOCODE_API_KEY`
+- or `X-Api-Key: $TALOCODE_API_KEY`
+
+| Method | Path | Credits | Description |
+|--------|------|---------|-------------|
+| GET | `/v1/calclane/health` | free* | Service health |
+| GET | `/v1/calclane/pricing` | free* | Credit table |
+| GET | `/v1/calclane/capabilities` | free* | Modes & endpoints |
+| POST | `/v1/calclane/evaluate` | **1** | Evaluate expression |
+| POST | `/v1/calclane/dispatch` | **1** | Run engine commands |
+
+\*Still requires a valid API key; no credit charge.
+
+### POST `/v1/calclane/evaluate`
+
+```json
+{
+  "expression": "2 + 3 * 4",
+  "mode": "scientific",
+  "angle": "deg"
+}
+```
+
+Response:
+
+```json
+{
+  "ok": true,
+  "expression": "2 + 3 * 4",
+  "result": 14,
+  "display": "14",
+  "mode": "scientific",
+  "angle": "deg",
+  "engine": "calclane",
+  "version": "0.3.0",
+  "usage": { "credits": 1, "action": "calclane.evaluate", "remaining": 99 }
+}
+```
 
 ### Modes
 
-- **Standard** — `2 + 3 × 4` evaluates left-to-right as operations are entered (`20`)
-- **Scientific** — same expression respects precedence (`14`); supports `sin/cos/tan`, inverse trig via **2nd**, `log/ln`, `xʸ`, `n!`, `π`, `e`, DEG/RAD/GRAD
+| Mode | `2 + 3 * 4` |
+|------|-------------|
+| **scientific** (default) | `14` (precedence) |
+| **standard** | `20` (left-to-right) |
+
+Functions: `sin cos tan asin acos atan log ln sqrt cbrt abs floor ceil round exp fact`, constants `pi` `e`, operators `+ - * / % ^ ** !`, parentheses.
 
 ---
 
 ## Architecture
 
 ```
-src/
-  engine/     # pure model — no DOM (CalcEngine + math helpers)
-  ui/         # view + input wiring
-  main.js     # entry
-  style.css
+lib/           # TypeScript package (engine, evaluate, client, CLI, MCP)
+src/engine/    # Browser pure-JS engine (web UI)
+src/ui/        # Browser UI
+python/        # talocode-calclane PyPI package
 ```
 
 | Layer | Role |
 |-------|------|
-| Model | `src/engine` — commands in, state out |
-| View | `src/ui` + HTML/CSS |
-| Entry | `main.js` |
+| Engine | Commands in → state out (`CalcEngine`) |
+| Evaluate | Expression string → result (agents) |
+| Client | Local or `api.talocode.site` |
+| Hosted | Stacklane `/v1/calclane/*` + wallet credits |
 
-The engine is unit-tested with Node’s built-in test runner (no browser required).
+---
+
+## MCP tools
+
+| Tool | Description |
+|------|-------------|
+| `calclane_evaluate` | Evaluate expression (local or `remote: true`) |
+| `calclane_dispatch` | Engine command stream |
+| `calclane_health` | Health |
+| `calclane_pricing` | Credits |
+| `calclane_capabilities` | Feature list |
+
+Stacklane Cloud MCP also exposes the same tools against the hosted routes.
 
 ---
 
 ## Tests
 
 ```bash
-npm test
-# equivalent: node --test src/engine/engine.test.js
+npm run build
+npm run test:pkg      # package evaluate/engine tests
+npm run test:engine   # browser engine tests
 ```
 
 ---
 
 ## Talocode ecosystem
 
-Part of **[Talocode](https://github.com/talocode)** — open-source infrastructure for AI-native work.
-
 | Project | What it is |
 |---------|------------|
 | [Codra](https://github.com/talocode/codra) | Local-first agentic coding |
 | [Tera](https://github.com/talocode/tera) | AI learning companion |
 | [Stacklane](https://github.com/talocode/stacklane) | Cloud control plane |
+| [SearchLane](https://github.com/talocode/searchlane) | Agent web search |
+| [DocuLane](https://github.com/talocode/doculane) | Office document CLI |
 | [WorkLane](https://github.com/talocode/worklane) | Workflow engine |
 | [InvoiceLane](https://github.com/talocode/invoicelane) | Invoice / receipt intelligence |
-| [SearchLane](https://github.com/talocode/searchlane) | Search tooling |
-| [DocuLane](https://github.com/talocode/doculane) | Office document CLI for agents |
 | **[CalcLane](https://github.com/talocode/calclane)** (this repo) | Open calculator |
 
 More: [github.com/talocode](https://github.com/talocode) · [talocode.site](https://talocode.site) · [docs.talocode.site](https://docs.talocode.site)
 
 ---
 
-## Roadmap (ideas)
+## Roadmap
 
 - Programmer mode (hex / bin / bit ops)
 - Unit converter
-- Optional `@talocode/calclane` engine package for agents
-- Hosted static demo on Talocode Cloud (no lock-in)
+- Session-based remote calculator state
 
 ---
 
@@ -118,7 +235,5 @@ More: [github.com/talocode](https://github.com/talocode) · [talocode.site](http
 MIT © Talocode
 
 ## Support
-
-Open-source Talocode products are built for builders.
 
 Sponsor: [https://github.com/sponsors/Abdulmuiz44](https://github.com/sponsors/Abdulmuiz44)

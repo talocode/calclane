@@ -1,29 +1,72 @@
 {
   "name": "@talocode/calclane",
-  "version": "0.2.0",
-  "description": "Open-source Standard and Scientific calculator by Talocode. Self-hostable, local-first history.",
+  "version": "0.3.0",
+  "description": "Open-source calculator engine + SDK for agents — Standard/Scientific, CLI, MCP, hosted Talocode API",
   "type": "module",
   "license": "MIT",
-  "private": false,
+  "author": "Talocode",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "bin": {
+    "calclane": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "src",
+    "index.html",
+    "favicon.svg",
+    "public",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
   "scripts": {
-    "dev": "npx --yes serve . -l 4173",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && npm run test:pkg && npm run test:engine",
+    "test:engine": "node --test src/engine/engine.test.js",
+    "test:pkg": "node --import tsx --test tests/*.test.ts",
+    "cli": "node dist/cli.js",
+    "mcp": "node dist/mcp/server.js",
     "start": "npx --yes serve . -l 4173",
-    "test": "node --test src/engine/engine.test.js"
+    "dev": "npx --yes serve . -l 4173",
+    "web": "npx --yes serve . -l 4173",
+    "prepublishOnly": "npm run build && npm run test:pkg"
   },
   "keywords": [
     "talocode",
     "calculator",
     "calclane",
-    "open-source",
-    "self-hostable",
-    "scientific-calculator"
+    "scientific-calculator",
+    "cli",
+    "mcp",
+    "sdk",
+    "agents",
+    "open-source"
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/talocode/calclane"
+    "url": "git+https://github.com/talocode/calclane.git"
   },
   "bugs": {
     "url": "https://github.com/talocode/calclane/issues"
   },
-  "homepage": "https://github.com/talocode/calclane#readme"
+  "homepage": "https://github.com/talocode/calclane#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
 }

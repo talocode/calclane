@@ -1,5 +1,8 @@
 node_modules/
 dist/
+python/dist/
+python/*.egg-info/
+python/**/__pycache__/
 .DS_Store
 *.log
 .env
