@@ -1,6 +1,6 @@
 {
   "name": "@talocode/calclane",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Open-source calculator engine + SDK for agents — Standard/Scientific, CLI, MCP, hosted Talocode API",
   "type": "module",
   "license": "MIT",
@@ -14,10 +14,11 @@
     }
   },
   "bin": {
-    "calclane": "./dist/cli.js"
+    "calclane": "./bin/calclane.js"
   },
   "files": [
     "dist",
+    "bin",
     "src",
     "index.html",
     "favicon.svg",
