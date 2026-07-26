@@ -1,6 +1,6 @@
 {
   "name": "@talocode/calclane",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Open-source Standard and Scientific calculator by Talocode. Self-hostable, local-first history.",
   "type": "module",
   "license": "MIT",
@@ -15,7 +15,8 @@
     "calculator",
     "calclane",
     "open-source",
-    "self-hostable"
+    "self-hostable",
+    "scientific-calculator"
   ],
   "repository": {
     "type": "git",

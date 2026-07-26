@@ -1,9 +1,9 @@
 /**
  * CalcLane calculation engine.
- * Layered like Windows Calculator: command in → state out. No DOM.
+ * Pure model: commands in → state out. No DOM.
  *
- * Standard mode: immediate evaluation (2+3×4 → ((2+3)×4)).
- * Scientific mode: operator precedence with parentheses.
+ * Standard mode: immediate evaluation (2 + 3 × 4 → 20).
+ * Scientific mode: operator precedence with parentheses (2 + 3 × 4 → 14).
  */
 
 import {
@@ -40,11 +40,19 @@ function applyBinary(op, a, b) {
     case 'mod':
       if (b === 0) throw new Error('Cannot divide by zero')
       return a % b
-    case '^':
-      return Math.pow(a, b)
+    case '^': {
+      const r = Math.pow(a, b)
+      if (!Number.isFinite(r)) throw new Error('Overflow')
+      return r
+    }
     case 'yroot':
       if (b === 0) throw new Error('Invalid input')
-      return Math.pow(a, 1 / b)
+      if (a < 0 && !Number.isInteger(b)) throw new Error('Invalid input')
+      {
+        const r = Math.pow(a, 1 / b)
+        if (!Number.isFinite(r)) throw new Error('Overflow')
+        return r
+      }
     default:
       throw new Error('Unknown operator')
   }
@@ -57,8 +65,12 @@ function applyUnary(op, x, angle) {
     case '√':
       if (x < 0) throw new Error('Invalid input')
       return Math.sqrt(x)
+    case 'cbrt':
+      return Math.cbrt(x)
     case 'sqr':
       return x * x
+    case 'cube':
+      return x * x * x
     case '1/x':
       if (x === 0) throw new Error('Cannot divide by zero')
       return 1 / x
@@ -68,8 +80,13 @@ function applyUnary(op, x, angle) {
       return Math.sin(toRadians(x, angle))
     case 'cos':
       return Math.cos(toRadians(x, angle))
-    case 'tan':
-      return Math.tan(toRadians(x, angle))
+    case 'tan': {
+      const rad = toRadians(x, angle)
+      // Near asymptotes of tan for common angle units
+      const t = Math.tan(rad)
+      if (!Number.isFinite(t)) throw new Error('Invalid input')
+      return t
+    }
     case 'asin': {
       if (x < -1 || x > 1) throw new Error('Invalid input')
       return fromRadians(Math.asin(x), angle)
@@ -90,28 +107,35 @@ function applyUnary(op, x, angle) {
       return Math.pow(10, x)
     case 'e^x':
       return Math.exp(x)
-    case 'exp':
-      // scientific "Exp" sets ×10^ — handled as binary-ish in UI; treat as ×10^x of pending
-      return x
     case 'fact':
       return factorial(x)
     case 'abs':
       return Math.abs(x)
+    case 'floor':
+      return Math.floor(x)
+    case 'ceil':
+      return Math.ceil(x)
+    case 'round':
+      return Math.round(x)
     default:
       throw new Error('Unknown function')
   }
 }
 
+/** Reduce operator stack while top op has precedence ≥ minPrec (left-assoc rules). */
 function reduceStack(values, ops, minPrec = 0) {
   while (ops.length) {
     const top = ops[ops.length - 1]
     if (top === '(') break
     const p = PREC[top]
-    if (p < minPrec) break
+    if (p == null || p < minPrec) break
     if (p === minPrec && RIGHT_ASSOC.has(top)) break
     ops.pop()
     const b = values.pop()
     const a = values.pop()
+    if (a === undefined || b === undefined) {
+      throw new Error('Invalid expression')
+    }
     values.push(applyBinary(top, a, b))
   }
 }
@@ -128,13 +152,14 @@ export class CalcEngine {
     this.memory = null
     this.history = []
     this.openParens = 0
+    this.second = false // inverse / 2nd function layer (scientific)
 
     // Working state
-    this._acc = null // last committed value
-    this._pendingOp = null // standard-mode binary op waiting for RHS
-    this._values = [] // scientific value stack
-    this._ops = [] // scientific operator stack
-    this._lastEquals = null // { op, rhs } for repeated =
+    this._acc = null
+    this._pendingOp = null
+    this._values = []
+    this._ops = []
+    this._lastEquals = null
     this._exprParts = []
   }
 
@@ -150,6 +175,7 @@ export class CalcEngine {
       memory: this.memory,
       history: this.history.slice(),
       openParens: this.openParens,
+      second: this.second,
     }
   }
 
@@ -157,7 +183,7 @@ export class CalcEngine {
     try {
       if (this.error && cmd.type !== 'clear' && cmd.type !== 'clearEntry') {
         if (cmd.type === 'digit' || cmd.type === 'dot' || cmd.type === 'const') {
-          this._clearAll(false)
+          this._clearAll()
         } else if (cmd.type !== 'memory') {
           return this.getState()
         }
@@ -180,7 +206,7 @@ export class CalcEngine {
           this._equals()
           break
         case 'clear':
-          this._clearAll(true)
+          this._clearAll()
           break
         case 'clearEntry':
           this._clearEntry()
@@ -196,7 +222,12 @@ export class CalcEngine {
           break
         case 'toggleFE':
           this.fe = !this.fe
-          this._refreshDisplayFromNumber(parseDisplay(this.display))
+          if (!this.error) {
+            this._refreshDisplayFromNumber(parseDisplay(this.display))
+          }
+          break
+        case 'toggleSecond':
+          this.second = !this.second
           break
         case 'setAngle':
           this.angle = cmd.unit
@@ -206,6 +237,9 @@ export class CalcEngine {
           break
         case 'setMode':
           this._setMode(cmd.mode)
+          break
+        case 'loadValue':
+          this._loadValue(cmd.value, cmd.expression)
           break
         default:
           break
@@ -220,10 +254,11 @@ export class CalcEngine {
 
   _setMode(mode) {
     this.mode = mode
-    this._clearAll(true)
+    this.second = false
+    this._clearAll()
   }
 
-  _clearAll(clearHistoryExpr) {
+  _clearAll() {
     this.display = '0'
     this.expression = ''
     this.error = null
@@ -235,15 +270,22 @@ export class CalcEngine {
     this._ops = []
     this._lastEquals = null
     this._exprParts = []
-    if (!clearHistoryExpr) {
-      // already cleared expression
-    }
   }
 
   _clearEntry() {
     this.display = '0'
     this.error = null
     this.isOverwriting = true
+  }
+
+  _loadValue(value, expression = '') {
+    const n = typeof value === 'number' ? value : Number(value)
+    if (!Number.isFinite(n)) return
+    this.error = null
+    this._refreshDisplayFromNumber(n)
+    this.expression = expression || ''
+    this.isOverwriting = true
+    this._lastEquals = null
   }
 
   _backspace() {
@@ -341,8 +383,8 @@ export class CalcEngine {
       this._values.push(current)
       this._exprParts.push(formatNumber(current, this.fe))
     }
-    reduceStack(this._values, this._ops, PREC[op] + (RIGHT_ASSOC.has(op) ? 0 : 0))
-    // reduce ops with higher or equal precedence (left assoc)
+
+    // Reduce higher-precedence ops; equal precedence left-assoc except right-assoc powers
     while (
       this._ops.length &&
       this._ops[this._ops.length - 1] !== '(' &&
@@ -352,8 +394,10 @@ export class CalcEngine {
       const top = this._ops.pop()
       const b = this._values.pop()
       const a = this._values.pop()
+      if (a === undefined || b === undefined) throw new Error('Invalid expression')
       this._values.push(applyBinary(top, a, b))
     }
+
     this._ops.push(op)
     this._exprParts.push(op)
     this.expression = this._exprParts.join(' ')
@@ -368,6 +412,7 @@ export class CalcEngine {
     const current = this._currentValue()
     if (op === '±') {
       this._refreshDisplayFromNumber(-current)
+      // Keep overwrite false if user was typing, so they can keep editing? Classic calcs overwrite after ±
       this.isOverwriting = true
       return
     }
@@ -390,7 +435,9 @@ export class CalcEngine {
     const s = formatNumber(x, this.fe)
     const map = {
       '√': `√(${s})`,
+      cbrt: `∛(${s})`,
       sqr: `sqr(${s})`,
+      cube: `cube(${s})`,
       '1/x': `1/(${s})`,
       '%': `${s}%`,
       sin: `sin(${s})`,
@@ -405,6 +452,9 @@ export class CalcEngine {
       'e^x': `e^(${s})`,
       fact: `fact(${s})`,
       abs: `abs(${s})`,
+      floor: `floor(${s})`,
+      ceil: `ceil(${s})`,
+      round: `round(${s})`,
     }
     return map[op] || `${op}(${s})`
   }
@@ -413,7 +463,6 @@ export class CalcEngine {
     if (this.mode !== 'scientific') return
     if (which === '(') {
       if (!this.isOverwriting) {
-        // implicit multiply
         this._binaryScientific('×')
       }
       this._ops.push('(')
@@ -450,7 +499,7 @@ export class CalcEngine {
   }
 
   _equalsStandard() {
-    let current = this._currentValue()
+    const current = this._currentValue()
     if (this._pendingOp != null && this._acc != null) {
       const op = this._pendingOp
       const lhs = this._acc
@@ -486,7 +535,6 @@ export class CalcEngine {
       this._values.push(this._currentValue())
       this._exprParts.push(formatNumber(this._currentValue(), this.fe))
     }
-    // close dangling parens
     while (this.openParens > 0) {
       reduceStack(this._values, this._ops, 0)
       if (this._ops[this._ops.length - 1] === '(') this._ops.pop()
@@ -494,10 +542,11 @@ export class CalcEngine {
       this._exprParts.push(')')
     }
     reduceStack(this._values, this._ops, 0)
-    if (this._values.length !== 1) {
+    if (this._values.length !== 1 || this._ops.length > 0) {
       throw new Error('Invalid expression')
     }
     const result = this._values[0]
+    if (!Number.isFinite(result)) throw new Error('Overflow')
     const expr = `${this._exprParts.join(' ')} =`
     this._pushHistory(expr, formatNumber(result, this.fe))
     this.expression = expr

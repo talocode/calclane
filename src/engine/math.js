@@ -38,6 +38,10 @@ export function factorial(n) {
   return result
 }
 
+/**
+ * Format a finite number for the display.
+ * Uses scientific notation for very large/small magnitudes.
+ */
 export function formatNumber(n, fe = false) {
   if (!Number.isFinite(n)) {
     throw new Error('Overflow')
@@ -46,25 +50,17 @@ export function formatNumber(n, fe = false) {
     return '0'
   }
   if (fe) {
-    return n
-      .toExponential(10)
-      .replace(/(\.\d*?)0+e/, '$1e')
-      .replace(/\.e/, 'e')
-      .replace(/e\+/, 'e')
+    return cleanExp(n.toExponential(10))
   }
 
   const abs = Math.abs(n)
   if (abs !== 0 && (abs >= 1e16 || abs < 1e-10)) {
-    return n
-      .toExponential(10)
-      .replace(/(\.\d*?)0+e/, '$1e')
-      .replace(/\.e/, 'e')
-      .replace(/e\+/, 'e')
+    return cleanExp(n.toExponential(10))
   }
 
   let s = n.toPrecision(15)
   if (/e/i.test(s)) {
-    return s.replace(/e\+/, 'e')
+    return cleanExp(s)
   }
   if (s.includes('.')) {
     s = s.replace(/\.?0+$/, '')
@@ -72,7 +68,17 @@ export function formatNumber(n, fe = false) {
   return s === '-0' ? '0' : s
 }
 
+function cleanExp(s) {
+  return s
+    .replace(/(\.\d*?)0+e/i, '$1e')
+    .replace(/\.e/i, 'e')
+    .replace(/e\+/i, 'e')
+}
+
 export function parseDisplay(display) {
+  if (typeof display !== 'string' || display.trim() === '') {
+    throw new Error('Invalid input')
+  }
   const n = Number(display)
   if (!Number.isFinite(n)) {
     throw new Error('Invalid input')

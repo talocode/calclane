@@ -2,6 +2,15 @@ import { CalcEngine } from '../engine/engine.js'
 
 const HISTORY_KEY = 'calclane.history.v1'
 
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 export class CalcApp {
   constructor(root) {
     this.root = root
@@ -18,7 +27,9 @@ export class CalcApp {
       if (raw) {
         const items = JSON.parse(raw)
         if (Array.isArray(items)) {
-          this.engine.history = items.slice(0, 50)
+          this.engine.history = items
+            .filter((h) => h && typeof h.result === 'string')
+            .slice(0, 50)
         }
       }
     } catch {
@@ -60,6 +71,7 @@ export class CalcApp {
                 <span id="mem-badge" class="badge hidden">M</span>
                 <span id="angle-badge" class="badge angle hidden">DEG</span>
                 <span id="fe-badge" class="badge hidden">F-E</span>
+                <span id="2nd-badge" class="badge hidden">2nd</span>
               </div>
             </div>
 
@@ -67,18 +79,18 @@ export class CalcApp {
             <div id="keypad" class="keypad"></div>
           </section>
 
-          <aside class="side-panel" aria-label="History and memory">
+          <aside class="side-panel" aria-label="History">
             <div class="side-header">
               <h2>History</h2>
               <button type="button" class="text-btn" id="clear-history">Clear</button>
             </div>
             <ul id="history-list" class="history-list"></ul>
-            <p class="hint">Keyboard: digits, + − * /, Enter, Esc, Backspace</p>
+            <p class="hint">Keyboard: digits, + − * /, Enter, Esc, Backspace, ( )</p>
           </aside>
         </main>
 
         <footer class="footer">
-          <span>MIT · Self-hostable · <a href="https://github.com/talocode" target="_blank" rel="noreferrer">Talocode</a></span>
+          <span>MIT · Self-hostable · <a href="https://github.com/talocode/calclane" target="_blank" rel="noreferrer">github.com/talocode/calclane</a></span>
         </footer>
       </div>
     `
@@ -113,11 +125,23 @@ export class CalcApp {
     this.root.querySelector('#history-list').addEventListener('click', (e) => {
       const item = e.target.closest('[data-result]')
       if (!item) return
-      this.engine.display = item.dataset.result
-      this.engine.isOverwriting = true
-      this.engine.error = null
-      this.engine.expression = item.dataset.expression || ''
-      this._paint()
+      this._run({
+        type: 'loadValue',
+        value: item.dataset.result,
+        expression: item.dataset.expression || '',
+      })
+    })
+
+    this.root.querySelector('#history-list').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      const item = e.target.closest('[data-result]')
+      if (!item) return
+      e.preventDefault()
+      this._run({
+        type: 'loadValue',
+        value: item.dataset.result,
+        expression: item.dataset.expression || '',
+      })
     })
 
     window.addEventListener('keydown', (e) => this._onKey(e))
@@ -133,7 +157,20 @@ export class CalcApp {
   }
 
   _onKey(e) {
-    if (e.target.matches('input, textarea')) return
+    if (e.target.matches('input, textarea, select, [contenteditable="true"]')) return
+
+    // Ctrl/Cmd shortcuts
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString()) {
+      // Allow browser copy when nothing selected — copy display
+      e.preventDefault()
+      try {
+        navigator.clipboard?.writeText(this.engine.display)
+      } catch {
+        /* ignore */
+      }
+      return
+    }
+
     const map = {
       Enter: { type: 'equals' },
       '=': { type: 'equals' },
@@ -149,6 +186,7 @@ export class CalcApp {
       ',': { type: 'dot' },
       '(': { type: 'paren', which: '(' },
       ')': { type: 'paren', which: ')' },
+      '^': { type: 'binary', op: '^' },
     }
     if (e.key >= '0' && e.key <= '9') {
       e.preventDefault()
@@ -169,7 +207,7 @@ export class CalcApp {
     return `<button type="button" class="key ${className}" data-cmd="${this._cmdAttr(cmd)}">${label}</button>`
   }
 
-  _buildKeypad(mode) {
+  _buildKeypad() {
     const mem = [
       this._btn('MC', { type: 'memory', action: 'MC' }, 'fn'),
       this._btn('MR', { type: 'memory', action: 'MR' }, 'fn'),
@@ -213,6 +251,7 @@ export class CalcApp {
 
   _buildSciToolbar() {
     const angle = this.engine.angle
+    const second = this.engine.second
     const angleBtns = ['deg', 'rad', 'grad']
       .map(
         (u) =>
@@ -220,15 +259,38 @@ export class CalcApp {
       )
       .join('')
 
+    const secondChip = `<button type="button" class="chip ${second ? 'active' : ''}" data-cmd="${this._cmdAttr({ type: 'toggleSecond' })}">2nd</button>`
+
+    // Primary vs inverse function layer
+    const trig = second
+      ? [
+          this._btn('sin⁻¹', { type: 'unary', op: 'asin' }, 'sci'),
+          this._btn('cos⁻¹', { type: 'unary', op: 'acos' }, 'sci'),
+          this._btn('tan⁻¹', { type: 'unary', op: 'atan' }, 'sci'),
+        ]
+      : [
+          this._btn('sin', { type: 'unary', op: 'sin' }, 'sci'),
+          this._btn('cos', { type: 'unary', op: 'cos' }, 'sci'),
+          this._btn('tan', { type: 'unary', op: 'tan' }, 'sci'),
+        ]
+
+    const powers = second
+      ? [
+          this._btn('∛', { type: 'unary', op: 'cbrt' }, 'sci'),
+          this._btn('x³', { type: 'unary', op: 'cube' }, 'sci'),
+          this._btn('ʸ√x', { type: 'binary', op: 'yroot' }, 'sci'),
+        ]
+      : [
+          this._btn('xʸ', { type: 'binary', op: '^' }, 'sci'),
+          this._btn('10ˣ', { type: 'unary', op: '10^x' }, 'sci'),
+          this._btn('eˣ', { type: 'unary', op: 'e^x' }, 'sci'),
+        ]
+
     const keys = [
-      this._btn('sin', { type: 'unary', op: 'sin' }, 'sci'),
-      this._btn('cos', { type: 'unary', op: 'cos' }, 'sci'),
-      this._btn('tan', { type: 'unary', op: 'tan' }, 'sci'),
+      ...trig,
       this._btn('log', { type: 'unary', op: 'log' }, 'sci'),
       this._btn('ln', { type: 'unary', op: 'ln' }, 'sci'),
-      this._btn('xʸ', { type: 'binary', op: '^' }, 'sci'),
-      this._btn('10ˣ', { type: 'unary', op: '10^x' }, 'sci'),
-      this._btn('eˣ', { type: 'unary', op: 'e^x' }, 'sci'),
+      ...powers,
       this._btn('n!', { type: 'unary', op: 'fact' }, 'sci'),
       this._btn('π', { type: 'const', name: 'pi' }, 'sci'),
       this._btn('e', { type: 'const', name: 'e' }, 'sci'),
@@ -239,7 +301,7 @@ export class CalcApp {
       this._btn('F-E', { type: 'toggleFE' }, 'sci'),
     ].join('')
 
-    return `<div class="angle-row">${angleBtns}</div><div class="sci-grid">${keys}</div>`
+    return `<div class="angle-row">${secondChip}${angleBtns}</div><div class="sci-grid">${keys}</div>`
   }
 
   _paint() {
@@ -253,6 +315,7 @@ export class CalcApp {
     angleBadge.classList.toggle('hidden', s.mode !== 'scientific')
     angleBadge.textContent = s.angle.toUpperCase()
     this.root.querySelector('#fe-badge').classList.toggle('hidden', !s.fe)
+    this.root.querySelector('#2nd-badge').classList.toggle('hidden', !s.second)
 
     this.root.querySelectorAll('.tab').forEach((tab) => {
       tab.classList.toggle('active', tab.dataset.mode === s.mode)
@@ -265,7 +328,7 @@ export class CalcApp {
       sci.innerHTML = this._buildSciToolbar()
     }
 
-    this.root.querySelector('#keypad').innerHTML = this._buildKeypad(s.mode)
+    this.root.querySelector('#keypad').innerHTML = this._buildKeypad()
 
     const list = this.root.querySelector('#history-list')
     if (!s.history.length) {
@@ -274,9 +337,9 @@ export class CalcApp {
       list.innerHTML = s.history
         .map(
           (h) => `
-        <li class="history-item" data-result="${h.result}" data-expression="${h.expression.replace(/"/g, '&quot;')}" tabindex="0">
-          <div class="h-expr">${h.expression}</div>
-          <div class="h-res">${h.result}</div>
+        <li class="history-item" data-result="${escapeHtml(h.result)}" data-expression="${escapeHtml(h.expression)}" tabindex="0" role="button">
+          <div class="h-expr">${escapeHtml(h.expression)}</div>
+          <div class="h-res">${escapeHtml(h.result)}</div>
         </li>`,
         )
         .join('')

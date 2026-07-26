@@ -4,9 +4,9 @@
 
 CalcLane is a [Talocode](https://github.com/talocode) product: self-hostable, local-first, and built for real use — not a locked-in demo.
 
-Inspired by the architecture of [Windows Calculator](https://github.com/microsoft/calculator) (engine separate from UI), rewritten as a zero-dependency browser app you can run yourself.
+Pure browser app: engine separate from UI, zero runtime dependencies, history stays on your machine.
 
-> **v0.1** — Standard + Scientific modes, history, memory, keyboard. No native installers yet.
+> **v0.2** — Standard + Scientific modes, 2nd/inverse functions, history, memory, keyboard. No native installers yet.
 
 ---
 
@@ -42,16 +42,17 @@ Then open the printed URL and use **Standard** or **Scientific**.
 
 | Area | Support |
 |------|---------|
-| **Standard** | Immediate evaluation (like Windows Standard mode) |
-| **Scientific** | Operator precedence, parentheses, trig, log, powers |
+| **Standard** | Immediate evaluation (`2 + 3 × 4` → `20`) |
+| **Scientific** | Operator precedence, parentheses, trig, log, powers, roots |
+| **2nd layer** | Inverse trig, cube/cbrt, y-root |
 | **Memory** | MC, MR, M+, M−, MS |
 | **History** | Last 50 results, click to reuse, persisted locally |
-| **Keyboard** | Digits, `+ − * /`, Enter, Esc, Backspace, `()` |
+| **Keyboard** | Digits, `+ − * / ^`, Enter, Esc, Backspace, `()` |
 
 ### Modes
 
 - **Standard** — `2 + 3 × 4` evaluates left-to-right as operations are entered (`20`)
-- **Scientific** — same expression respects precedence (`14`); supports `sin/cos/tan`, `log/ln`, `xʸ`, `n!`, `π`, `e`, DEG/RAD/GRAD
+- **Scientific** — same expression respects precedence (`14`); supports `sin/cos/tan`, inverse trig via **2nd**, `log/ln`, `xʸ`, `n!`, `π`, `e`, DEG/RAD/GRAD
 
 ---
 
@@ -65,15 +66,13 @@ src/
   style.css
 ```
 
-Same idea as Microsoft Calculator’s layers:
+| Layer | Role |
+|-------|------|
+| Model | `src/engine` — commands in, state out |
+| View | `src/ui` + HTML/CSS |
+| Entry | `main.js` |
 
-| Layer | CalcLane | Windows Calculator |
-|-------|----------|--------------------|
-| Model | `src/engine` | CalcManager / RatPack |
-| View | `src/ui` + HTML/CSS | XAML UWP |
-| Entry | `main.js` | App.xaml |
-
-Commands go in; state comes out. The engine is unit-tested without a browser.
+The engine is unit-tested with Node’s built-in test runner (no browser required).
 
 ---
 
@@ -97,7 +96,9 @@ Part of **[Talocode](https://github.com/talocode)** — open-source infrastructu
 | [Stacklane](https://github.com/talocode/stacklane) | Cloud control plane |
 | [WorkLane](https://github.com/talocode/worklane) | Workflow engine |
 | [InvoiceLane](https://github.com/talocode/invoicelane) | Invoice / receipt intelligence |
-| **CalcLane** (this repo) | Open calculator |
+| [SearchLane](https://github.com/talocode/searchlane) | Search tooling |
+| [DocuLane](https://github.com/talocode/doculane) | Office document CLI for agents |
+| **[CalcLane](https://github.com/talocode/calclane)** (this repo) | Open calculator |
 
 More: [github.com/talocode](https://github.com/talocode) · [talocode.site](https://talocode.site) · [docs.talocode.site](https://docs.talocode.site)
 
@@ -108,13 +109,13 @@ More: [github.com/talocode](https://github.com/talocode) · [talocode.site](http
 - Programmer mode (hex / bin / bit ops)
 - Unit converter
 - Optional `@talocode/calclane` engine package for agents
-- Hosted demo on Talocode Cloud (static; no lock-in)
+- Hosted static demo on Talocode Cloud (no lock-in)
 
 ---
 
 ## License
 
-MIT
+MIT © Talocode
 
 ## Support
 
